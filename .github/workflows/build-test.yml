@@ -1,0 +1,58 @@
+name: Build test
+
+on:
+  push:
+    branches:
+      - build-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JELLYFIN_VERSION: "12.0.0"
+  CSPROJ: "src/Jellyfin.Plugin.SleekFin/Jellyfin.Plugin.SleekFin.csproj"
+  OUT_DIR: "src/Jellyfin.Plugin.SleekFin/bin/Release/net10.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: npm
+
+      - name: Build plugin
+        run: |
+          dotnet build "${{ env.CSPROJ }}" \
+            --configuration Release \
+            -p:JellyfinVersion=${{ env.JELLYFIN_VERSION }}
+
+      - name: Verify formatting
+        continue-on-error: true
+        run: dotnet format SleekFin.sln --verify-no-changes --no-restore
+
+      - name: Verify the new setting is in the build
+        run: |
+          DLL="${{ env.OUT_DIR }}/Jellyfin.Plugin.SleekFin.dll"
+          grep -a -c "HeroHideWatched" "$DLL"
+          grep -a -c "sleekFinHeroHideWatched" "$DLL"
+          grep -a -c "hideWatched" "$DLL"
+          md5sum "$DLL"
+
+      - name: Collect files
+        run: |
+          mkdir -p dist
+          cp "${{ env.OUT_DIR }}/Jellyfin.Plugin.SleekFin.dll" "${{ env.OUT_DIR }}/meta.json" "${{ env.OUT_DIR }}/thumb.png" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SleekFin-hero-hide-watched
+          path: dist/
